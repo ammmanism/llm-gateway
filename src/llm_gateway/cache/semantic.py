@@ -39,7 +39,7 @@ class SemanticCache:
         self.drift_detector = DriftDetector()
 
     async def initialize(self):
-        """Initialize connections and load index"""
+        """Initialize connections and load index."""
         logger.info("Initializing SemanticCache")
 
         # 1. Init FAISS
@@ -58,8 +58,100 @@ class SemanticCache:
         # 3. Init PostgreSQL
         self.pg_pool = await asyncpg.create_pool(settings.DATABASE_URL)
 
-        # TODO: Load warm cache from PostgreSQL into FAISS and Redis
-        logger.info("SemanticCache initialized")
+        # 4. Best-effort warm load so a restart doesn't drop the semantic index.
+        await self._warm_from_postgres(limit=1000)
+        logger.info("SemanticCache initialized (index_ntotal=%s)", self.index.ntotal)
+
+    async def _warm_from_postgres(self, limit: int = 1000) -> int:
+        """Rehydrate FAISS + Redis from durable cache_entries (best-effort).
+
+        Bounded and defensive: malformed rows are skipped and any failure is
+        logged, never raised, so startup still succeeds with a cold index.
+        """
+        if not self.pg_pool:
+            return 0
+        loaded = 0
+        try:
+            async with self.pg_pool.acquire() as conn:
+                rows = await conn.fetch(
+                    """
+                    SELECT id::text AS id, tenant_id::text AS tenant_id, namespace,
+                           metadata_hash, prompt_hash, query_text, response_text,
+                           embedding::text AS embedding, created_at, expires_at
+                    FROM cache_entries
+                    WHERE invalidated_at IS NULL
+                      AND (expires_at IS NULL OR expires_at > NOW())
+                    ORDER BY created_at DESC
+                    LIMIT $1
+                    """,
+                    limit,
+                )
+        except Exception as e:
+            logger.warning("Semantic cache warm-load skipped (query failed): %s", e)
+            return 0
+
+        for row in rows:
+            try:
+                entry_id = str(row["id"])
+                if entry_id in self.reverse_id_map:
+                    continue
+                raw_emb = row["embedding"]
+                if raw_emb is None:
+                    continue
+                if isinstance(raw_emb, str):
+                    raw_emb = raw_emb.strip().strip("[]")
+                    vector = [float(x) for x in raw_emb.split(",") if x.strip()]
+                else:
+                    vector = [float(x) for x in raw_emb]
+                if len(vector) != self.dimension:
+                    continue
+
+                faiss_id = self._next_internal_id
+                self._next_internal_id += 1
+                vector_np = np.array([vector], dtype=np.float32)
+                faiss_ids_np = np.array([faiss_id], dtype=np.int64)
+                self.index.add_with_ids(vector_np, faiss_ids_np)
+                self.id_map[faiss_id] = entry_id
+                self.reverse_id_map[entry_id] = faiss_id
+
+                # Restore the Redis payload so a semantic hit can be served.
+                response = row["response_text"]
+                if isinstance(response, str):
+                    try:
+                        response = json.loads(response)
+                    except Exception:
+                        response = {"text": response}
+                created_at = row["created_at"]
+                expires_at = row["expires_at"]
+                ttl_seconds = None
+                if expires_at is not None:
+                    ttl_seconds = int((expires_at - datetime.utcnow()).total_seconds())
+                    if ttl_seconds <= 0:
+                        continue
+                cache_payload = {
+                    "id": entry_id,
+                    "tenant_id": row["tenant_id"],
+                    "namespace": row["namespace"] or "default",
+                    "metadata_hash": row["metadata_hash"],
+                    "prompt_hash": row["prompt_hash"],
+                    "query_text": row["query_text"],
+                    "response": response,
+                    "created_at": created_at.isoformat() if created_at else None,
+                }
+                redis_key = f"cache:response:{entry_id}"
+                if ttl_seconds is not None:
+                    await self.redis_client.setex(
+                        redis_key, ttl_seconds, json.dumps(cache_payload)
+                    )
+                else:
+                    await self.redis_client.set(redis_key, json.dumps(cache_payload))
+                loaded += 1
+            except Exception as e:
+                logger.debug("Skipping cache warm-load row %s: %s", row.get("id"), e)
+
+        if loaded:
+            logger.info("Warmed semantic cache: %s entries restored", loaded)
+        return loaded
 
     async def close(self):
         """Close connections"""
