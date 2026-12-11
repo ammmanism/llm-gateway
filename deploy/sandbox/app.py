@@ -77,6 +77,7 @@ async def _dispatch(prompt: str, fail_rate: float) -> tuple[str, bool]:
 
 
 @app.get("/health")
+@app.get("/healthz")
 async def health():
     return {"status": "ok", "service": "llm-gateway-sandbox"}
 

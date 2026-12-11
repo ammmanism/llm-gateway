@@ -5,6 +5,7 @@ from gateway.streaming.net_guards import (
     PayloadTooLargeError,
     SSRFBlockedError,
     enforce_content_length,
+    validate_provider_url,
     validate_upstream_url,
 )
 from gateway.streaming.sse_meter import (
@@ -23,5 +24,6 @@ __all__ = [
     "StreamTelemetry",
     "approx_tokens",
     "enforce_content_length",
+    "validate_provider_url",
     "validate_upstream_url",
 ]

@@ -11,6 +11,7 @@ documented here rather than faked with live DNS in unit tests.
 
 import ipaddress
 import json
+import os
 from collections.abc import Iterable, Mapping
 from urllib.parse import urlparse
 
@@ -94,6 +95,27 @@ def validate_upstream_url(
     return url
 
 
+def validate_provider_url(url: str, *, local_by_design: bool = False) -> str:
+    """Validate a (possibly operator-configured) upstream provider URL.
+
+    Allowlist comes from ``UPSTREAM_ALLOWLIST`` (comma-separated hosts).
+    Local-inference providers (Ollama/vLLM) pass ``local_by_design=True``,
+    which additionally permits loopback hosts unless
+    ``ALLOW_LOCAL_PROVIDERS=false``. Metadata/link-local IPs are never
+    permitted implicitly.
+    """
+    allowlist = [
+        s.strip()
+        for s in os.environ.get("UPSTREAM_ALLOWLIST", "").split(",")
+        if s.strip()
+    ]
+    if local_by_design and os.environ.get(
+        "ALLOW_LOCAL_PROVIDERS", "true"
+    ).strip().lower() not in ("false", "0", "no"):
+        allowlist += ["localhost", "127.0.0.1", "::1"]
+    return validate_upstream_url(url, allowlist=allowlist)
+
+
 def enforce_content_length(headers: Mapping[str, str], max_bytes: int) -> None:
     """Raise PayloadTooLargeError (413 semantics) when over the limit."""
     raw = headers.get("content-length") or headers.get("Content-Length")
@@ -128,8 +150,8 @@ class MaxBodySizeMiddleware:
                         "type": "http.response.start",
                         "status": 413,
                         "headers": [
-                            ("content-type", b"application/json"),
-                            ("content-length", str(len(body)).encode()),
+                            (b"content-type", b"application/json"),
+                            (b"content-length", str(len(body)).encode()),
                         ],
                     }
                 )

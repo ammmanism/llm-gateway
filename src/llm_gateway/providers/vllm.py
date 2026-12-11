@@ -5,6 +5,7 @@ from typing import Any, AsyncIterator, Dict
 
 import httpx
 
+from gateway.streaming.net_guards import validate_provider_url
 from llm_gateway.providers.abstract import BaseProvider
 from llm_gateway.reliability.circuit_breaker import CircuitBreaker, CircuitOpenError
 
@@ -20,7 +21,7 @@ class VLLMProvider(BaseProvider):
     """
 
     def __init__(self, base_url: str = "http://localhost:8000/v1", timeout: int = 60):
-        self.base_url = base_url
+        self.base_url = validate_provider_url(base_url, local_by_design=True)
         self.timeout = timeout
         self.circuit_breaker = CircuitBreaker(
             failure_threshold=3, recovery_timeout=30, name="vllm"
