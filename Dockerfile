@@ -16,6 +16,9 @@ FROM python:3.12-slim AS runtime
 # fixed by the latest Debian security updates available at build time).
 RUN apt-get update && apt-get upgrade -y \
     && rm -rf /var/lib/apt/lists/*
+# The base image bundles setuptools 70.3 in system site-packages
+# (CVE-2025-47273); upgrade it in place so no stale copy ships.
+RUN pip install --no-cache-dir --upgrade "setuptools>=78.1.1"
 RUN groupadd --gid 10001 app \
     && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
