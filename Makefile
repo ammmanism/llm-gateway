@@ -1,46 +1,44 @@
-.PHONY: test lint bench
+# Cross-platform targets (Windows + POSIX). Recipes invoke Python modules
+# rather than shell utilities so they behave identically everywhere.
+PYTHON ?= python
 
-test:
-	python -m pytest tests/ -x -q --ignore=tests/modality --ignore=tests/cache
+.PHONY: help setup lint format typecheck test chaos up down loadtest bench-plot clean
 
-test-all:
-	python -m pytest tests/ -x -q
+help: ## Show available targets
+	$(PYTHON) -c "import pathlib; [print(l.rstrip()) for l in pathlib.Path('Makefile').read_text().splitlines() if l.startswith('.PHONY') or '##' in l]"
 
-lint:
-	python -m ruff check .
+setup: ## Install the package with dev extras (incl. ruff, mypy, pytest, fakeredis)
+	$(PYTHON) -m pip install --upgrade pip
+	$(PYTHON) -m pip install -e ".[dev]"
 
-lint-fix:
-	python -m ruff check . --fix
+lint: ## ruff check + format check (the CI gate)
+	$(PYTHON) -m ruff check .
+	$(PYTHON) -m ruff format --check .
 
-format:
-	python -m ruff format .
+format: ## Auto-format + auto-fix lint issues
+	$(PYTHON) -m ruff format .
+	$(PYTHON) -m ruff check . --fix
 
-bench:
-	python benchmarks/run_all.py
+typecheck: ## mypy over src/
+	$(PYTHON) -m mypy src/
 
-bench-overhead:
-	python benchmarks/run_gateway_overhead.py
+test: ## Run the full pytest suite
+	$(PYTHON) -m pytest tests/ -q
 
-bench-cache-sweep:
-	python benchmarks/semantic_cache_sweep.py
+chaos: ## Run failover/chaos evidence script
+	$(PYTHON) benchmarks/failover_recovery.py
 
-bench-fallback:
-	python benchmarks/fallback_recovery.py
+up: ## Start local services via docker compose (requires docker-compose.yml)
+	docker compose up -d
 
-clean:
-	rm -rf .pytest_cache __pycache__ src/llm_gateway.egg-info
-	find . -type d -name __pycache__ -exec rm -rf {} + 2>/dev/null || true
+down: ## Stop local services
+	docker compose down
 
-.PHONY: help
-help:
-	@echo "Available targets:"
-	@echo "  test        - Run core tests (excludes modality and cache with import issues)"
-	@echo "  test-all    - Run all tests (will fail due to pre-existing import issues)"
-	@echo "  lint        - Run ruff linter"
-	@echo "  lint-fix    - Auto-fix ruff lint issues"
-	@echo "  format      - Format code with ruff"
-	@echo "  bench       - Run all benchmarks"
-	@echo "  bench-overhead  - Run gateway overhead benchmark"
-	@echo "  bench-cache-sweep - Run semantic cache threshold sweep"
-	@echo "  bench-fallback    - Run fallback recovery benchmark"
-	@echo "  clean       - Clean cache files"
+loadtest: ## Headless locust load test against a running gateway (load_tests/locustfile.py)
+	$(PYTHON) -m locust -f load_tests/locustfile.py --headless -u 10 -r 1 -t 30s --host http://localhost:8000
+
+bench-plot: ## Regenerate benchmark evidence plots/reports
+	$(PYTHON) benchmarks/plot_evidence.py
+
+clean: ## Remove caches (cross-platform)
+	$(PYTHON) -c "import shutil,pathlib; [shutil.rmtree(p, ignore_errors=True) for p in [pathlib.Path('.pytest_cache'), pathlib.Path('src/llm_gateway.egg-info')]]; [shutil.rmtree(p, ignore_errors=True) for p in pathlib.Path('.').rglob('__pycache__')]"
