@@ -17,7 +17,7 @@ class AdaptiveRouter(BaseRouter):
     Uses Thompson Sampling (Multi-Armed Bandit) to balance exploration/exploitation.
     """
 
-    def __init__(self, redis_url: str = None):
+    def __init__(self, redis_url: str | None = None):
         self.redis_url = redis_url or os.environ.get("REDIS_URL")
         self._redis: Optional[redis.Redis] = None
         self._connected = False
@@ -81,7 +81,7 @@ class AdaptiveRouter(BaseRouter):
             beta = float(stats.get("beta", 1.0))
         else:
             stats = self._stats[model]
-            alpha, beta = stats["alpha"], stats["beta"]
+            alpha, beta = float(stats["alpha"]), float(stats["beta"])
 
         # Thompson Sampling: sample from Beta distribution
         # This naturally handles exploration (wider distribution for new models)

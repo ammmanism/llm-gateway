@@ -2,7 +2,7 @@ import asyncio
 import hashlib
 import logging
 import re
-from typing import List
+from typing import Any, List
 
 import numpy as np
 
@@ -41,6 +41,11 @@ class HashingEmbedder:
 class EmbeddingEngine:
     """Lazy local embedding engine with an explicit deterministic fallback."""
 
+    model_name: str
+    model: Any
+    dimension: int
+    backend_name: str
+
     _instance = None
 
     def __new__(cls):
@@ -73,6 +78,12 @@ class EmbeddingEngine:
             self.model = HashingEmbedder()
             self.dimension = self.model.dimension
             self.backend_name = self.model.backend_name
+
+    def encode(self, texts, normalize_embeddings=True):
+        """Sync encode used by the two-tier cache (loads lazily on call)."""
+        if self.model is None:
+            self.load()
+        return self.model.encode(texts, normalize_embeddings=normalize_embeddings)
 
     def _normalize_text(self, text: str) -> str:
         return text.strip().lower()

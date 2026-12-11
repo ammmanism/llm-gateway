@@ -196,6 +196,7 @@ class RateLimiter:
         tpm_key = self._tpm_key(tenant_id)
         window = self.config.window_seconds
 
+        assert self._redis is not None and self._rpm_sha and self._tpm_sha
         # Execute both checks
         rpm_result = await self._redis.evalsha(
             self._rpm_sha, 1, rpm_key, self.config.rpm_limit, window, now
@@ -369,12 +370,12 @@ class RateLimiter:
             # Remove latest RPM entry
             latest_rpm = await self._redis.zrevrange(rpm_key, 0, 0)
             if latest_rpm:
-                await self._redis.zrem(rpm_key, latest_rpm[0])
+                await self._redis.zrem(rpm_key, str(latest_rpm[0]))
 
             # Remove latest TPM entry matching estimated_tokens
             latest_tpm = await self._redis.zrevrange(tpm_key, 0, 0)
             if latest_tpm:
-                await self._redis.zrem(tpm_key, latest_tpm[0])
+                await self._redis.zrem(tpm_key, str(latest_tpm[0]))
         else:
             # In-memory: remove last entries
             if tenant_id in self._rpm_requests and self._rpm_requests[tenant_id]:

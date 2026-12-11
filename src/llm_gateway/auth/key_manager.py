@@ -35,6 +35,8 @@ class KeyManager:
         await self._ensure_redis_connected()
         if self._redis:
             tenant_id = await self._redis.get(f"apikey:{self._hash_key(api_key)}")
+            if isinstance(tenant_id, bytes):
+                return tenant_id.decode("utf-8")
             return tenant_id
         else:
             # Fallback to in-memory (from environment)
@@ -61,6 +63,8 @@ class KeyManager:
         if self._redis:
             tenant_id = await self._redis.get(f"apikey:{key_hash}")
             if tenant_id:
+                if isinstance(tenant_id, bytes):
+                    tenant_id = tenant_id.decode("utf-8")
                 await self._redis.delete(f"apikey:{key_hash}")
                 await self._redis.srem(f"tenant:{tenant_id}:keys", key_hash)
                 return True
@@ -70,7 +74,8 @@ class KeyManager:
         """List key hashes for a tenant (not the actual keys)."""
         await self._ensure_redis_connected()
         if self._redis:
-            return await self._redis.smembers(f"tenant:{tenant_id}:keys")
+            members = await self._redis.smembers(f"tenant:{tenant_id}:keys")
+            return [m.decode("utf-8") if isinstance(m, bytes) else m for m in members]
         return []
 
     def _hash_key(self, key: str) -> str:

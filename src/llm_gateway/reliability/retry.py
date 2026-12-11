@@ -22,7 +22,7 @@ def retry(
         @functools.wraps(func)
         async def wrapper(*args, **kwargs) -> Any:
             """Executes the decorated function with retry logic."""
-            last_exception = None
+            last_exception: Exception | None = None
             for attempt in range(max_retries + 1):
                 try:
                     return await func(*args, **kwargs)
@@ -42,6 +42,7 @@ def retry(
                             func.__name__,
                             e,
                         )
+            assert last_exception is not None  # loop ran at least once
             raise last_exception
 
         return wrapper

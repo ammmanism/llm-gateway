@@ -37,4 +37,5 @@ class BaseProvider(ABC):
         Yields:
             Individual token strings as they are received from the provider.
         """
-        pass
+        if False:  # pragma: no cover - makes this an async generator
+            yield ""

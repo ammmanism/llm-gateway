@@ -94,7 +94,7 @@ class APIKeyAuthMiddleware(BaseHTTPMiddleware):
                 )
             tenant_id = self.tenant_map.get(api_key, "default")
             key_id = "demo"
-            scopes = ("generate", "costs", "admin")
+            scopes: tuple[str, ...] = ("generate", "costs", "admin")
             rpm_limit = tpm_limit = None
             budget_usd = None
         else:

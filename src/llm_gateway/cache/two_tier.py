@@ -144,7 +144,7 @@ class TwoTierCache:
 
     @classmethod
     def from_config(cls, path: str = "configs/caching.yaml") -> "TwoTierCache":
-        config = {}
+        config: Dict[str, Any] = {}
         config_path = Path(path)
         if config_path.exists():
             config = yaml.safe_load(config_path.read_text()) or {}

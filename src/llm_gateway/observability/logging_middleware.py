@@ -49,7 +49,7 @@ class StructuredLoggingMiddleware(BaseHTTPMiddleware):
         status_code: int,
         duration_ms: float,
         request_id: str,
-        error: str = None,
+        error: str | None = None,
     ):
         """Helper to format and output the structured log."""
         log_data = {

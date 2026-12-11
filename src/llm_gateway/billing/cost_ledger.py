@@ -82,9 +82,11 @@ class CostLedger:
     async def record(self, entry: CostEntry) -> None:
         """Enqueue an entry; the background writer batches commits."""
         await self._ensure_worker()
+        assert self._queue is not None  # created by _ensure_worker
         self._queue.put_nowait(entry)
 
     async def _drain(self) -> None:
+        assert self._queue is not None  # created before this task starts
         while True:
             entry = await self._queue.get()
             batch = [entry]

@@ -51,7 +51,7 @@ def init_tracing(app=None, service_name: str = "llm-gateway"):
     return provider
 
 
-def trace_span(name: str, attributes: dict = None):
+def trace_span(name: str, attributes: dict | None = None):
     """Decorator to create a span around an async function."""
 
     def decorator(func):
