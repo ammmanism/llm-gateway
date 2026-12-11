@@ -1,0 +1,118 @@
+{
+  "title": "LLM Gateway Overview",
+  "uid": "llm-gateway-overview",
+  "description": "Live RPS, E2E vs proxy overhead latency, semantic cache economics, token throughput & cost burn, circuit breakers, guardrails and rate limiting. Every PromQL expression is contract-tested against the live /metrics output (tests/test_metrics_dashboard_sync.py).",
+  "tags": ["llm-gateway", "genai", "opentelemetry"],
+  "style": "dark",
+  "timezone": "browser",
+  "editable": true,
+  "graphTooltip": 1,
+  "refresh": "10s",
+  "schemaVersion": 39,
+  "version": 1,
+  "time": {"from": "now-1h", "to": "now"},
+  "annotations": {"list": []},
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Live RPS by Status & Model",
+      "description": "Requests per second by model and final status.",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "reqps", "color": {"mode": "palette-classic"}}, "overrides": []},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}},
+      "targets": [
+        {"refId": "A", "expr": "sum by (model, status) (rate(gateway_requests_total[1m]))", "legendFormat": "{{model}} {{status}}"}
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Latency P50/P95/P99: End-to-End vs Gateway Proxy Overhead (ms)",
+      "description": "End-to-end GenAI operation latency vs the gateway's own proxy overhead, in milliseconds.",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "ms", "color": {"mode": "palette-classic"}}, "overrides": []},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}},
+      "targets": [
+        {"refId": "A", "expr": "1000 * histogram_quantile(0.50, sum by (le) (rate(gen_ai_client_operation_duration_seconds_bucket[5m])))", "legendFormat": "E2E p50"},
+        {"refId": "B", "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(gen_ai_client_operation_duration_seconds_bucket[5m])))", "legendFormat": "E2E p95"},
+        {"refId": "C", "expr": "1000 * histogram_quantile(0.99, sum by (le) (rate(gen_ai_client_operation_duration_seconds_bucket[5m])))", "legendFormat": "E2E p99"},
+        {"refId": "D", "expr": "1000 * histogram_quantile(0.50, sum by (le) (rate(gateway_proxy_overhead_seconds_bucket[5m])))", "legendFormat": "Overhead p50"},
+        {"refId": "E", "expr": "1000 * histogram_quantile(0.95, sum by (le) (rate(gateway_proxy_overhead_seconds_bucket[5m])))", "legendFormat": "Overhead p95"},
+        {"refId": "F", "expr": "1000 * histogram_quantile(0.99, sum by (le) (rate(gateway_proxy_overhead_seconds_bucket[5m])))", "legendFormat": "Overhead p99"}
+      ]
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Semantic Cache Hit Ratio (%)",
+      "description": "Share of semantic cache lookups served from cache.",
+      "gridPos": {"x": 0, "y": 8, "w": 6, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "percent", "min": 0, "max": 100}, "overrides": []},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}},
+      "targets": [
+        {"refId": "A", "expr": "100 * sum(rate(gateway_semantic_cache_hits_total[5m])) / clamp_min(sum(rate(gateway_semantic_cache_hits_total[5m])) + sum(rate(gateway_semantic_cache_misses_total[5m])), 1e-9)", "legendFormat": "hit ratio %"}
+      ]
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Cumulative USD Saved by Semantic Cache",
+      "description": "Total estimated upstream cost avoided by cache hits.",
+      "gridPos": {"x": 6, "y": 8, "w": 6, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "currencyUSD"}, "overrides": []},
+      "options": {"colorMode": "value", "graphMode": "none"},
+      "targets": [
+        {"refId": "A", "expr": "sum(gateway_cost_saved_usd_total)", "legendFormat": "USD saved"}
+      ]
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "Input/Output Token Throughput (tokens/s) & Cost Burn ($/hr)",
+      "description": "Token throughput by type plus cost burn rate extrapolated to $/hour.",
+      "gridPos": {"x": 12, "y": 8, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "color": {"mode": "palette-classic"}}, "overrides": []},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}},
+      "targets": [
+        {"refId": "A", "expr": "sum by (token_type) (rate(gen_ai_client_token_usage_total[1m]))", "legendFormat": "{{token_type}} tok/s"},
+        {"refId": "B", "expr": "3600 * sum(rate(gateway_cost_usd_total[5m]))", "legendFormat": "cost burn $/hr"}
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Circuit Breaker State & Failover Count",
+      "description": "1 = provider currently in that state (OPEN alarms are visible as a series pinned at 1).",
+      "gridPos": {"x": 0, "y": 16, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "min": 0, "max": 1}, "overrides": []},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}},
+      "targets": [
+        {"refId": "A", "expr": "gateway_circuit_breaker_state{state=\"OPEN\"}", "legendFormat": "{{provider}} OPEN"},
+        {"refId": "B", "expr": "sum by (to_provider) (rate(gateway_fallback_total[5m]))", "legendFormat": "fallbacks/s -> {{to_provider}}"}
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "Guardrail Triggers & Rate-Limit Rejections (429/402)",
+      "description": "Guardrail fires by guard/action and policy rejections by HTTP status (429 rate limit, 402 budget).",
+      "gridPos": {"x": 12, "y": 16, "w": 12, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "prometheus"},
+      "fieldConfig": {"defaults": {"unit": "short", "color": {"mode": "palette-classic"}}, "overrides": []},
+      "options": {"legend": {"displayMode": "list", "placement": "bottom"}},
+      "targets": [
+        {"refId": "A", "expr": "sum by (guard, action) (rate(gateway_guardrail_triggers_total[5m]))", "legendFormat": "{{guard}} {{action}}"},
+        {"refId": "B", "expr": "sum by (status) (rate(gateway_rate_limit_rejected_total[5m]))", "legendFormat": "rejected {{status}}"}
+      ]
+    }
+  ],
+  "templating": {"list": []}
+}

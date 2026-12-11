@@ -1,16 +1,33 @@
-FROM python:3.12-slim
+# syntax=docker/dockerfile:1
+# Multi-stage slim runtime: build deps never reach the final image,
+# the process runs as non-root UID 10001 with a healthcheck.
+
+FROM python:3.12-slim AS builder
+WORKDIR /app
+COPY pyproject.toml README.md ./
+COPY src ./src
+RUN python -m venv /opt/venv \
+    && /opt/venv/bin/pip install --no-cache-dir --upgrade pip \
+    && /opt/venv/bin/pip install --no-cache-dir .
+
+FROM python:3.12-slim AS runtime
+RUN groupadd --gid 10001 app \
+    && useradd --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
 
 WORKDIR /app
-
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    && rm -rf /var/lib/apt/lists/*
-
+COPY --from=builder /opt/venv /opt/venv
 COPY pyproject.toml README.md ./
-COPY src/ ./src/
+COPY src ./src
+COPY tools ./tools
 
-RUN pip install --no-cache-dir -e ".[dev]"
+ENV PATH="/opt/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
 
-EXPOSE 8000
+USER app
+EXPOSE 8000 8001 8002
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
+    CMD python -c "import os,urllib.request; p=os.environ.get('HEALTH_PORT','8000'); urllib.request.urlopen(f'http://127.0.0.1:{p}/health', timeout=4).close()" || exit 1
 
 CMD ["uvicorn", "llm_gateway.core.server:app", "--host", "0.0.0.0", "--port", "8000"]
