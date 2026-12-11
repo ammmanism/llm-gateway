@@ -1,0 +1,4 @@
+payload,bytes,iterations,p50_ms,p95_ms,mean_ms,budget_ms
+input_benign,403,2000,0.1396,0.2803,0.1535,2.0
+input_with_pii,187,2000,0.1217,0.2308,0.2150,2.0
+output_schema_valid,52,2000,0.0217,0.0459,0.0756,2.0
