@@ -115,18 +115,24 @@ jobs:
       # image surface). Fails on unfixed CRITICALs; SARIF to Security tab.
       # Baseline after Dockerfile patching (apt upgrade + setuptools pin):
       # 0 CRITICAL / 0 HIGH on the diagnostic table run.
+      # Direct CLI (not trivy-action): the composite action's dual-run
+      # SARIF path applies exit-code to an all-severities run, failing on
+      # LOW/MEDIUM noise. CLI semantics are exact: exit 1 iff a CRITICAL
+      # (fix available, since --ignore-unfixed) is present.
+      - name: Install Trivy
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
+            | sh -s -- -b /usr/local/bin
+          trivy --version
       - name: Trivy image scan (fail on unfixed CRITICAL)
-        uses: aquasecurity/trivy-action@master
-        with:
-          image-ref: llm-gateway:ci
-          severity: CRITICAL
-          ignore-unfixed: true
-          exit-code: "1"
-          format: sarif
-          output: trivy-results.sarif
-          # Without this the action builds SARIF from ALL severities and
-          # applies exit-code to that run (any LOW/MEDIUM fails the gate).
-          limit-severities-for-sarif: "CRITICAL"
+        run: >-
+          trivy image llm-gateway:ci
+          --scanners vuln
+          --severity CRITICAL
+          --ignore-unfixed
+          --exit-code 1
+          --format sarif
+          --output trivy-results.sarif
       - name: Upload Trivy SARIF
         if: always()
         uses: github/codeql-action/upload-sarif@v3
