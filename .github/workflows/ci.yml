@@ -124,6 +124,9 @@ jobs:
           exit-code: "1"
           format: sarif
           output: trivy-results.sarif
+          # Without this the action builds SARIF from ALL severities and
+          # applies exit-code to that run (any LOW/MEDIUM fails the gate).
+          limit-severities-for-sarif: "CRITICAL"
       - name: Upload Trivy SARIF
         if: always()
         uses: github/codeql-action/upload-sarif@v3
