@@ -1,0 +1,122 @@
+{
+  "tool": "run_loadtest.py (k6-equivalent scenario mix)",
+  "mode": "inprocess",
+  "scale": 4.0,
+  "duration_s": 2.735,
+  "total_requests": 756,
+  "sustained_rps": 276.39,
+  "error_rate": 0.0,
+  "rate_limited_total": 150,
+  "failovers_total": 120,
+  "cache_hit_ratio": 0.2063,
+  "cost_saved_usd": 0.312,
+  "overhead_slo_ms": 5.0,
+  "overhead_slo_met": true,
+  "latency_ms": {
+    "p50": 24.602,
+    "p95": 124.689,
+    "p99": 139.015
+  },
+  "overhead_ms": {
+    "p50": 0.574,
+    "p95": 1.733,
+    "p99": 2.768
+  },
+  "scenarios": {
+    "burst_rpm": {
+      "requests": 160,
+      "ok": 10,
+      "errors": 0,
+      "rate_limited": 150,
+      "failovers": 0,
+      "cache_hits": 0,
+      "cost_saved_usd": 0.0,
+      "latency_ms": {
+        "p50": 0.316,
+        "p95": 11.443,
+        "p99": 19.089
+      },
+      "overhead_ms": {
+        "p50": 0.316,
+        "p95": 0.967,
+        "p99": 1.767
+      }
+    },
+    "fault_failover": {
+      "requests": 120,
+      "ok": 120,
+      "errors": 0,
+      "rate_limited": 0,
+      "failovers": 120,
+      "cache_hits": 0,
+      "cost_saved_usd": 0.0,
+      "latency_ms": {
+        "p50": 120.228,
+        "p95": 139.736,
+        "p99": 153.315
+      },
+      "overhead_ms": {
+        "p50": 0.785,
+        "p95": 1.632,
+        "p99": 2.335
+      }
+    },
+    "passthrough": {
+      "requests": 240,
+      "ok": 240,
+      "errors": 0,
+      "rate_limited": 0,
+      "failovers": 0,
+      "cache_hits": 0,
+      "cost_saved_usd": 0.0,
+      "latency_ms": {
+        "p50": 28.747,
+        "p95": 44.111,
+        "p99": 46.61
+      },
+      "overhead_ms": {
+        "p50": 0.912,
+        "p95": 2.146,
+        "p99": 3.161
+      }
+    },
+    "semantic_cache": {
+      "requests": 156,
+      "ok": 156,
+      "errors": 0,
+      "rate_limited": 0,
+      "failovers": 0,
+      "cache_hits": 156,
+      "cost_saved_usd": 0.312,
+      "latency_ms": {
+        "p50": 0.005,
+        "p95": 0.006,
+        "p99": 0.008
+      },
+      "overhead_ms": {
+        "p50": 0.005,
+        "p95": 0.006,
+        "p99": 0.008
+      }
+    },
+    "streaming_sse": {
+      "requests": 80,
+      "ok": 80,
+      "errors": 0,
+      "rate_limited": 0,
+      "failovers": 0,
+      "cache_hits": 0,
+      "cost_saved_usd": 0.0,
+      "latency_ms": {
+        "p50": 31.72,
+        "p95": 44.888,
+        "p99": 46.5
+      },
+      "overhead_ms": {
+        "p50": 0.744,
+        "p95": 1.831,
+        "p99": 3.59
+      }
+    }
+  }
+}
