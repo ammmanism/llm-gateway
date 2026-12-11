@@ -1,0 +1,104 @@
+# 1-command local production stack (zero paid API keys):
+#   docker compose up --build
+# Gateway http://localhost:8000 · Grafana http://localhost:3000 (anonymous Viewer)
+# Prometheus http://localhost:9090 · Mocks :8001 (primary) / :8002 (secondary)
+services:
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  mock-upstream-primary:
+    build: .
+    command: ["python", "tools/mock_upstream.py"]
+    environment:
+      MOCK_NAME: mock-primary
+      MOCK_PORT: "8001"
+      MOCK_BASE_LATENCY_MS: "25"
+      HEALTH_PORT: "8001"
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=4).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    restart: unless-stopped
+
+  mock-upstream-secondary:
+    build: .
+    command: ["python", "tools/mock_upstream.py"]
+    environment:
+      MOCK_NAME: mock-secondary
+      MOCK_PORT: "8002"
+      MOCK_BASE_LATENCY_MS: "40"
+      HEALTH_PORT: "8002"
+    ports:
+      - "8002:8002"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8002/health', timeout=4).close()"]
+      interval: 5s
+      timeout: 4s
+      retries: 10
+    restart: unless-stopped
+
+  gateway:
+    build: .
+    environment:
+      REDIS_URL: redis://redis:6379/0
+      OTEL_CAPTURE_CONTENT: "false"
+      HEALTH_PORT: "8000"
+    ports:
+      - "8000:8000"
+    depends_on:
+      redis:
+        condition: service_healthy
+      mock-upstream-primary:
+        condition: service_healthy
+      mock-upstream-secondary:
+        condition: service_healthy
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:latest
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+    volumes:
+      - ./infra/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    depends_on:
+      gateway:
+        condition: service_started
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:latest
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    volumes:
+      - ./infra/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./infra/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - "3000:3000"
+    depends_on:
+      prometheus:
+        condition: service_started
+    restart: unless-stopped
+
+volumes:
+  prometheus-data:
+  grafana-data:
