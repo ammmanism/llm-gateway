@@ -1,0 +1,16 @@
+# Render Blueprint — zero-cost single-container sandbox.
+# Deploy: Render dashboard → New → Blueprint → select this repo.
+# (Free web services spin down when idle; first request may be slow.)
+services:
+  - type: web
+    name: llm-gateway-sandbox
+    runtime: docker
+    plan: free
+    dockerfilePath: ./deploy/sandbox/Dockerfile
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: OTEL_CAPTURE_CONTENT
+        value: "false"
+      - key: ALLOW_DEMO_KEYS
+        value: "true"

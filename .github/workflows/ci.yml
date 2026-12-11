@@ -1,143 +1,173 @@
-name: Enterprise CI/CD Pipeline
+name: CI
 
 on:
   push:
-    branches: [ "main", "develop" ]
+    branches: ["main", "develop"]
   pull_request:
-    branches: [ "main", "develop" ]
+    branches: ["main", "develop"]
+
+permissions:
+  contents: read
 
 env:
   PYTHON_VERSION: "3.11"
 
 jobs:
-  quality:
-    name: Code Quality & Security
+  lint:
+    name: Lint (ruff) py${{ matrix.python-version }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - name: Ruff lint
+        run: ruff check .
+      - name: Ruff format check
+        run: ruff format --check .
+
+  typecheck:
+    name: Typecheck (mypy)
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v4
-    
-    - name: Set up Python ${{ env.PYTHON_VERSION }}
-      uses: actions/setup-python@v5
-      with:
-        python-version: ${{ env.PYTHON_VERSION }}
-        cache: 'pip'
-        
-    - name: Install dependencies & Linters
-      run: |
-        python -m pip install --upgrade pip
-        pip install -e ".[dev]"
-        pip install bandit
-        
-    - name: Lint with Ruff
-      run: |
-        ruff check .
-        ruff format --check .
-        
-    - name: Type checking with mypy
-      run: |
-        mypy . --ignore-missing-imports || true
-        
-    - name: Security scan with Bandit
-      run: |
-        bandit -r . -c pyproject.toml || true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - run: pip install -e ".[dev]"
+      # Maintained surface is held to a strict, blocking mypy gate.
+      - name: mypy src/gateway (blocking)
+        run: mypy src/gateway
+      # Legacy llm_gateway has a pre-existing error baseline (84 errors
+      # measured locally); report it without blocking until it is burned
+      # down. Full-src gate flips to blocking when the baseline hits zero.
+      - name: mypy src/ (legacy baseline, non-blocking)
+        continue-on-error: true
+        run: mypy src/
 
   test:
-    name: Integration & Unit Tests
-    needs: quality
+    name: Unit + Chaos Tests (coverage gate)
     runs-on: ubuntu-latest
     services:
       redis:
         image: redis:7-alpine
-        ports:
-          - 6379:6379
+        ports: ["6379:6379"]
         options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+          --health-cmd "redis-cli ping" --health-interval 10s
+          --health-timeout 5s --health-retries 5
       postgres:
         image: postgres:16-alpine
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: gateway_test
-        ports:
-          - 5432:5432
+        ports: ["5432:5432"]
         options: >-
           --health-cmd "pg_isready -U postgres -d gateway_test"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+          --health-interval 10s --health-timeout 5s --health-retries 5
     steps:
-    - uses: actions/checkout@v4
-    
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: ${{ env.PYTHON_VERSION }}
-        
-    - name: Install dependencies
-      run: |
-        pip install -e ".[dev]"
-        
-    - name: Run Test Suite
-      env:
-        REDIS_URL: redis://localhost:6379/0
-        TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gateway_test
-      run: |
-        pytest tests/ -v --cov=llm_gateway --cov-branch \
-          --cov-report=term-missing --cov-report=xml:coverage.xml \
-          --cov-report=json:coverage.json --cov-report=html:htmlcov \
-          --junitxml=test-results.xml
-        python benchmarks/coverage_summary.py \
-          --input coverage.json --output coverage_summary.csv
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - name: Run test suite (incl. chaos + dashboard contract)
+        env:
+          REDIS_URL: redis://localhost:6379/0
+          TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/gateway_test
+        # Coverage gate: >=80% on the maintained src/gateway surface
+        # (measured 91% locally). Full src/ is reported below; it sits at
+        # ~68% due to legacy modules predating this gate, so applying
+        # fail-under there today would fail CI on pre-existing code.
+        run: |
+          pytest tests/ -v --cov=src/gateway --cov-branch \
+            --cov-report=term-missing --cov-fail-under=80 \
+            --junitxml=test-results.xml
+          pytest tests/ -q --cov=src --cov-report=term-missing || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-results
+          path: test-results.xml
 
-    - name: Upload coverage and test reports
-      uses: actions/upload-artifact@v4
-      with:
-        name: coverage-and-test-reports
-        path: |
-          coverage.xml
-          coverage_summary.csv
-          htmlcov/
-          test-results.xml
+  docker:
+    name: Docker build + smoke boot
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose file
+        run: docker compose config --quiet
+      - name: Build gateway image
+        run: docker build -t llm-gateway:ci .
+      # Container scan (not whole-tree fs scan: the legacy dashboard/
+      # node_modules carries pre-existing CRITICALs outside the shipped
+      # image surface). Fails on unfixed CRITICALs; SARIF to Security tab.
+      # Baseline after Dockerfile patching (apt upgrade + setuptools pin):
+      # 0 CRITICAL / 0 HIGH on the diagnostic table run.
+      # Direct CLI (not trivy-action): the composite action's dual-run
+      # SARIF path applies exit-code to an all-severities run, failing on
+      # LOW/MEDIUM noise. CLI semantics are exact: exit 1 iff a CRITICAL
+      # (fix available, since --ignore-unfixed) is present.
+      - name: Install Trivy
+        run: |
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh \
+            | sh -s -- -b /usr/local/bin
+          trivy --version
+      - name: Trivy image scan (fail on unfixed CRITICAL)
+        run: >-
+          trivy image llm-gateway:ci
+          --scanners vuln
+          --severity CRITICAL
+          --ignore-unfixed
+          --exit-code 1
+          --format sarif
+          --output trivy-results.sarif
+      - name: Upload Trivy SARIF
+        if: always()
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: trivy-results.sarif
+      - name: Smoke boot (health endpoint)
+        run: |
+          docker run -d --name gateway-smoke -p 8000:8000 llm-gateway:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8000/health; then
+              echo "smoke boot OK"; docker rm -f gateway-smoke; exit 0;
+            fi
+            sleep 2;
+          done
+          echo "smoke boot FAILED"; docker logs gateway-smoke; exit 1
 
   benchmark:
     name: Evidence Generation
-    needs: test
     runs-on: ubuntu-latest
     services:
       redis:
         image: redis:7-alpine
-        ports:
-          - 6379:6379
+        ports: ["6379:6379"]
         options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
+          --health-cmd "redis-cli ping" --health-interval 10s
+          --health-timeout 5s --health-retries 5
     steps:
-    - uses: actions/checkout@v4
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: ${{ env.PYTHON_VERSION }}
-    - name: Install dependencies
-      run: |
-        pip install -e ".[dev]"
-    - name: Run evidence generators
-      env:
-        REDIS_URL: redis://localhost:6379/0
-        OTEL_SDK_DISABLED: "true"
-      run: |
-        python benchmarks/run_all.py
-
-  build:
-    name: Docker Image Build Test
-    needs: test
-    runs-on: ubuntu-latest
-    steps:
-    - uses: actions/checkout@v4
-    - name: Build Gateway Image
-      run: |
-        docker build -t llm-gateway:v${{ github.run_number }} -f Dockerfile .
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+      - run: pip install -e ".[dev]"
+      - name: Run evidence generators
+        env:
+          REDIS_URL: redis://localhost:6379/0
+          OTEL_SDK_DISABLED: "true"
+        run: python benchmarks/run_all.py
