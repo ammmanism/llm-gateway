@@ -42,14 +42,9 @@ jobs:
           python-version: ${{ env.PYTHON_VERSION }}
           cache: pip
       - run: pip install -e ".[dev]"
-      # Maintained surface is held to a strict, blocking mypy gate.
-      - name: mypy src/gateway (blocking)
-        run: mypy src/gateway
-      # Legacy llm_gateway has a pre-existing error baseline (84 errors
-      # measured locally); report it without blocking until it is burned
-      # down. Full-src gate flips to blocking when the baseline hits zero.
-      - name: mypy src/ (legacy baseline, non-blocking)
-        continue-on-error: true
+      # Blocking gate over all of src/ (legacy baseline burned to zero
+      # in the v1.0.0 release audit, PR #13; keep it that way).
+      - name: mypy src/ (blocking)
         run: mypy src/
 
   test:
