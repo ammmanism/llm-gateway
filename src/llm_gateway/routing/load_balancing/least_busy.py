@@ -10,7 +10,7 @@ class LeastBusyBalancer:
     are idle, optimizing throughput and response times.
     """
 
-    def __init__(self, providers: List[Any] = None):
+    def __init__(self, providers: List[Any] | None = None):
         self.providers = providers or []
         self._active_requests = {p: 0 for p in self.providers}
         self._lock = asyncio.Lock()

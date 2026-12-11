@@ -73,6 +73,8 @@ class VirtualKeyStore:
 
     @classmethod
     def _row_to_key(cls, row: sqlite3.Row) -> VirtualKey:
+        created_at = cls._parse_time(row["created_at"])
+        assert created_at is not None  # NOT NULL column written at insert
         return VirtualKey(
             key_id=row["key_id"],
             tenant_id=row["tenant_id"],
@@ -82,7 +84,7 @@ class VirtualKeyStore:
             rpm_limit=int(row["rpm_limit"]),
             tpm_limit=int(row["tpm_limit"]),
             budget_usd=float(row["budget_usd"]),
-            created_at=cls._parse_time(row["created_at"]),
+            created_at=created_at,
         )
 
     @staticmethod

@@ -51,7 +51,8 @@ async def warm_cache_from_jsonl(file_content: str, tenant_id: str) -> int:
             cost = 0.0
             try:
                 p_obj = get_provider(provider)
-                cost = p_obj.calculate_cost(model, tokens_in, tokens_out)
+                if p_obj is not None:
+                    cost = p_obj.calculate_cost(model, tokens_in, tokens_out)
             except Exception:
                 pass
 

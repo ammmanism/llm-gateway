@@ -109,6 +109,7 @@ class BudgetEnforcer:
 
         await self._ensure_redis_connected()
         if self._redis:
+            assert self._reserve_sha is not None  # loaded at connect time
             result = await self._redis.evalsha(
                 self._reserve_sha,
                 1,

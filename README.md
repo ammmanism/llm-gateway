@@ -108,7 +108,7 @@ All values are copied from committed CSVs. The scripts are in `benchmarks/`.
 | Semantic cache, threshold `0.80` | **37.5%** hit rate, **8.3%** hard-negative FP (one wrong answer) |
 | Semantic cache, threshold `0.95` (old default) | **0%** hit rate on the same 24 paraphrases |
 | Circuit breaker, 2 s recovery timeout | detect **101 ms**, recover **2049 ms**, all 5 scenarios recovered |
-| Test suite | **212 passed, 13 skipped** locally (`python -m pytest tests/ -q`); CI adds Redis/Postgres-gated tests |
+| Test suite | **199 passed, 13 skipped** locally (`python -m pytest tests/ -q`); the 13 skips are Redis/Postgres-gated and run in CI |
 | Branch coverage | **57.13%** — 2,447 / 4,024 statements, 380 / 924 branches · [CSV](data/evidence/coverage_summary.csv) |
 | Redis consistency | 2 workers: **10/20** RPM attempts allowed, cache shared, budget total exact |
 | Atomic budget race | 200 reservations → **100 allowed**, **$0.000000 overspend** |
@@ -261,7 +261,7 @@ flowchart TD
 
 ```text
 $ python -m pytest tests/ -q
-212 passed, 13 skipped, 8 warnings in 71.45s (0:01:11)
+199 passed, 13 skipped, 8 warnings (local; Redis/Postgres-gated tests run in CI)
 ```
 
 With Redis enabled and branch coverage:

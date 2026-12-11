@@ -38,8 +38,8 @@ class FusionDAG:
     output_modality: str
 
     async def execute(self, adapters: dict[str, Any]) -> Any:
-        results = {}
-        completed = set()
+        results: dict[str, Any] = {}
+        completed: set[str] = set()
 
         while len(completed) < len(self.stages):
             ready = [
@@ -49,7 +49,7 @@ class FusionDAG:
             ]
 
             parallel_groups = []
-            current_group = []
+            current_group: list[FusionStage] = []
             for stage in ready:
                 if stage.can_parallelize and current_group:
                     current_group.append(stage)

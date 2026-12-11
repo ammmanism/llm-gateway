@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from opentelemetry import trace as otel_trace
 from pydantic import BaseModel, Field
 
+from gateway.streaming.net_guards import MaxBodySizeMiddleware
 from llm_gateway.auth.admin.router import router as tenant_admin_router
 from llm_gateway.auth.budget_enforcer import BudgetEnforcer
 from llm_gateway.auth.cached_key_store import CachedVirtualKeyStore
@@ -186,10 +187,22 @@ app = FastAPI(title="LLM Gateway", version="6.0.0", lifespan=lifespan)
 
 # Security middleware stack
 configure_cors(app)
+app.add_middleware(
+    MaxBodySizeMiddleware,
+    max_bytes=int(os.environ.get("MAX_BODY_BYTES", "1000000")),
+)
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_middleware(
     APIKeyAuthMiddleware,
-    exclude_paths={"/health", "/metrics", "/docs", "/openapi.json", "/redoc", "/admin"},
+    exclude_paths={
+        "/health",
+        "/healthz",
+        "/metrics",
+        "/docs",
+        "/openapi.json",
+        "/redoc",
+        "/admin",
+    },
 )
 app.add_middleware(StructuredLoggingMiddleware)
 
@@ -208,7 +221,7 @@ class GenerateRequest(BaseModel):
     prompt: Optional[str] = None
     template_id: Optional[str] = None
     variables: Optional[Dict[str, Any]] = None
-    tenant_id: Optional[str] = "default"
+    tenant_id: str = "default"
     use_cache: bool = True
     live_data: bool = False
     prefer_latency: bool = False
@@ -252,6 +265,7 @@ def build_cache_key(
 
 
 @app.get("/health")
+@app.get("/healthz")
 async def health_check():
     return {
         "status": "healthy",
@@ -354,7 +368,9 @@ async def generate(request: GenerateRequest, req: Request):
         record_failure(request.tenant_id, "validation")
         if current_span:
             current_span.set_attribute("error.type", "validation")
-            current_span.set_attribute("error.message", error_msg)
+            current_span.set_attribute(
+                "error.message", error_msg or "validation failed"
+            )
         raise HTTPException(status_code=400, detail=error_msg)
     prompt_sanitized = SentinelFirewall.sanitize(prompt_text)
 

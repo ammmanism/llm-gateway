@@ -40,9 +40,9 @@ def record_cost(tenant_id: str, model: str, provider: str, cost_usd: float):
     record_cost_metric(tenant_id, model, provider, cost_usd)
 
 
-def record_cache_hit(cache_type: str, is_hit: bool):
-    """Update cache hit ratio metrics (backward compatibility wrapper)."""
-    record_cache_hit_metric(cache_type, is_hit)
+def record_cache_hit(tenant_id: str, cache_type: str):
+    """Record a cache hit (signature matches metrics.prometheus)."""
+    record_cache_hit_metric(tenant_id, cache_type)
 
 
 def update_active_streams(tenant_id: str, delta: int):

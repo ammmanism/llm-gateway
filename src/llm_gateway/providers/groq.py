@@ -20,7 +20,7 @@ class GroqProvider(BaseProvider):
     running on Groq's specialized hardware.
     """
 
-    def __init__(self, api_key: str = None):
+    def __init__(self, api_key: str | None = None):
         self.api_key = api_key or os.environ.get("GROQ_API_KEY", "your_groq_api_key")
         self.base_url = "https://api.groq.com/openai/v1/chat/completions"
         self.headers = {

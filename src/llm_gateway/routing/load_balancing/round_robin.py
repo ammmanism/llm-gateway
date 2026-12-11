@@ -10,7 +10,7 @@ class RoundRobinBalancer:
     evenly across all providers regardless of their current load.
     """
 
-    def __init__(self, providers: List[Any] = None):
+    def __init__(self, providers: List[Any] | None = None):
         self.providers = providers or []
         self._cycle = itertools.cycle(self.providers) if self.providers else None
 
