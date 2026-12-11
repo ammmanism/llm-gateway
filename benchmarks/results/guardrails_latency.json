@@ -1,0 +1,25 @@
+{
+  "iterations": 2000,
+  "budget_ms": 2.0,
+  "under_budget": true,
+  "payloads": {
+    "input_benign": {
+      "bytes": 403,
+      "p50_ms": 0.1396,
+      "p95_ms": 0.2803,
+      "mean_ms": 0.15346995000000002
+    },
+    "input_with_pii": {
+      "bytes": 187,
+      "p50_ms": 0.12175,
+      "p95_ms": 0.2308,
+      "mean_ms": 0.21501645
+    },
+    "output_schema_valid": {
+      "bytes": 52,
+      "p50_ms": 0.0217,
+      "p95_ms": 0.0459,
+      "mean_ms": 0.07564045
+    }
+  }
+}
