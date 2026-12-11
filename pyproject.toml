@@ -36,6 +36,7 @@ dependencies = [
     "python-multipart>=0.0.6",
     "pyjwt>=2.8.0",
     "cryptography>=41.0.0",
+    "jsonschema>=4.0.0",
 ]
 
 [project.optional-dependencies]
@@ -51,11 +52,12 @@ dev = [
     "pre-commit>=3.4.0",
     "httpx>=0.24.0",
     "openai>=1.0.0",
+    "fakeredis[lua]>=2.20.0",
 ]
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["llm_gateway*"]
+include = ["llm_gateway*", "gateway*"]
 
 [tool.setuptools.package-data]
 "llm_gateway" = ["py.typed"]
