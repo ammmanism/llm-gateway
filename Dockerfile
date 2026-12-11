@@ -24,6 +24,10 @@ ENV PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1
 
+# The gateway creates its SQLite key store under ./data at boot; the
+# directory must exist and be writable by the non-root runtime user.
+RUN mkdir -p /app/data && chown app:app /app/data
+
 USER app
 EXPOSE 8000 8001 8002
 
