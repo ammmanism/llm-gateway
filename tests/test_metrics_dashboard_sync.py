@@ -7,6 +7,7 @@ panels. Also validates provisioning YAML, dashboard dark theme/panels,
 OTel GenAI span privacy defaults, and the deterministic mock upstream.
 """
 
+import importlib.util
 import json
 import re
 from pathlib import Path
@@ -17,9 +18,22 @@ import yaml
 
 from gateway.telemetry import metrics as gw_metrics
 from gateway.telemetry.otel import annotate_span
-from tools.mock_upstream import app as mock_app
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def _load_mock_app():
+    # tools/ is not on sys.path under the bare `pytest` binary (CI);
+    # load by file path so this works under both invocation styles.
+    spec = importlib.util.spec_from_file_location(
+        "mock_upstream", ROOT / "tools" / "mock_upstream.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.app
+
+
+mock_app = _load_mock_app()
 DASHBOARD = ROOT / "infra/grafana/dashboards/llm_gateway_overview.json"
 _PROMQL_WORDS = {
     "rate",
