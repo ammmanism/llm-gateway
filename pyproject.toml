@@ -38,6 +38,7 @@ dependencies = [
     "cryptography>=41.0.0",
     "jsonschema>=4.0.0",
     "orjson>=3.9.0",
+    "aiosqlite>=0.19.0",
 ]
 
 [project.optional-dependencies]
@@ -55,6 +56,9 @@ dev = [
     "openai>=1.0.0",
     "fakeredis[lua]>=2.20.0",
 ]
+
+[project.scripts]
+gateway = "gateway.governance.cli:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
